@@ -21,9 +21,65 @@ public class PlayerAttack : MonoBehaviour
     [Header("Sound Effect")]
     [SerializeField] private AudioClip swingSound;
     [SerializeField] private AudioClip hitSound;
-
     [SerializeField] private float swingVolume = 0.3f;
     [SerializeField] private float hitVolume = 0.5f;
+
+    [Header("Charge Settings")]
+    [SerializeField] private float firstChargeTime = 0.5f;
+    [SerializeField] private float secondChargeTime = 1.5f;
+    [SerializeField] private int firstChargeCost = 50;
+    [SerializeField] private int secondChargeCost = 100;
+    [SerializeField] private int firstChargeDamage = 60;
+    [SerializeField] private int secondChargeDamage = 120;
+
+    [SerializeField] private float firstChargeKnockback = 6f;
+    [SerializeField] private float secondChargeKnockback = 9f;
+
+    [Header("Charge Effect")]
+    [SerializeField] private ParticleSystem chargeAura;
+
+    [SerializeField] private ParticleSystem chargeWavePrefab;
+
+    [Header("Charge Feedback")]
+    [SerializeField] private float firstChargeHitstop = 0.08f;
+    [SerializeField] private float secondChargeHitstop = 0.12f;
+
+    [SerializeField] private float firstChargeShakeDuration = 0.12f;
+    [SerializeField] private float secondChargeShakeDuration = 0.17f;
+
+    [SerializeField] private float firstChargeShakeStrength = 0.035f;
+    [SerializeField] private float secondChargeShakeStrength = 0.055f;
+
+    private int currentAttackLevel = 0;
+
+    private bool isCharging;
+    private float chargeTime;
+
+    public bool IsCharging => isCharging;
+
+    public bool IsAttacking
+    {
+        get
+        {
+            if(animator == null)
+                return false;
+            
+            AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(0);
+
+            if(state.IsName("Base Layer.Attack") || state.IsName("Base Layer.ChargeAttack"))
+                return true;
+            
+            if(animator.IsInTransition(0))
+            {
+                state = animator.GetNextAnimatorStateInfo(0);
+
+                if(state.IsName("Base Layer.Attack") || state.IsName("Base Layer.ChargeAttack"))
+                    return true;
+            }
+
+            return false;
+        }
+    }
 
     private AudioSource audioSource;
 
@@ -40,12 +96,18 @@ public class PlayerAttack : MonoBehaviour
 
     private CameraShake cameraShake;
 
+    private PlayerParry playerParry;
+
+    private PlayerEnergy playerEnergy;
+
     private void Awake()
     {
         mainCamera = Camera.main;
         animator = GetComponent<Animator>();
         hitstop = GetComponent<Hitstop>();
         audioSource = GetComponent<AudioSource>();
+        playerParry = GetComponent<PlayerParry>();
+        playerEnergy = GetComponent<PlayerEnergy>();
 
         if(mainCamera != null)
         {
@@ -60,10 +122,9 @@ public class PlayerAttack : MonoBehaviour
 
         UpdateAttackDirection();
 
-        if(Mouse.current.leftButton.wasPressedThisFrame)
-        {
-            TryAttack();
-        }
+        HandleChargeInput();
+
+        UpdateChargeEffect();
 
         Debug.DrawRay(transform.position, attackDirection * 2f, Color.red);
     }
@@ -91,14 +152,40 @@ public class PlayerAttack : MonoBehaviour
         return new Vector2(0, Mathf.Sign(attackDirection.y));
     }
 
-    private void TryAttack()
+    private void TryAttack(int chargeLevel)
     {
+        if(playerParry != null && playerParry.IsParrying)
+            return;
+
+        if(Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame)
+            return;
+        
         if(Time.time < nextAttackTime)
             return;
 
-        if(animator.GetCurrentAnimatorStateInfo(0).IsName("Base Layer.Attack"))
+        if(IsAttacking)
             return;
-        
+
+        // 2단계 차지 에너지 소모
+        if(chargeLevel == 2)
+        {
+            if(playerEnergy == null || !playerEnergy.TrySpendEnergy(secondChargeCost))
+            {
+                chargeLevel = 1;
+            }
+        }
+
+        // 1단계 차지 에너지 소모
+        if(chargeLevel == 1)
+        {
+            if(playerEnergy == null || !playerEnergy.TrySpendEnergy(firstChargeCost))
+            {
+                chargeLevel = 0;
+            }
+        }
+
+        currentAttackLevel = chargeLevel;
+    
         nextAttackTime = Time.time + attackCooldown;
 
         lockedAttackDirection = GetAttackDirection();
@@ -106,7 +193,15 @@ public class PlayerAttack : MonoBehaviour
         
         animator.SetFloat("AttackX", lockedAttackDirection.x);
         animator.SetFloat("AttackY", lockedAttackDirection.y);
-        animator.SetTrigger("Attack");
+        
+        if(chargeLevel == 0)
+        {
+            animator.SetTrigger("Attack");
+        }
+        else
+        {
+            animator.SetTrigger("ChargeAttack");
+        }
 
         PlaySound(swingSound, swingVolume);
     }
@@ -118,6 +213,12 @@ public class PlayerAttack : MonoBehaviour
 
         hasHit = true;
 
+        // 차지 공격일 경우 충격파 생성
+        if(currentAttackLevel > 0)
+        {
+            SpawnChargeWave();
+        }
+
         DetectEnemies(lockedAttackDirection);
     }
 
@@ -125,7 +226,29 @@ public class PlayerAttack : MonoBehaviour
     {
         Vector2 attackPosition = (Vector2)transform.position + direction * attackOffset;
 
-        Collider2D[] hitEnemies = Physics2D.OverlapCircleAll(attackPosition, attackRange, enemyLayer);
+        float range = attackRange;
+        int damage = attackDamage;
+        float force = knockbackForce;
+
+        // 1단계 차지 공격 설정
+        if(currentAttackLevel == 1)
+        {
+            attackPosition = transform.position;
+            range = attackRange * 2f;
+            damage = firstChargeDamage;
+            force = firstChargeKnockback;
+        }
+
+        // 2단계 차지 공격 설정
+        else if(currentAttackLevel == 2)
+        {
+            attackPosition = transform.position;
+            range = attackRange * 3f;
+            damage = secondChargeDamage;
+            force = secondChargeKnockback;
+        }
+
+        Collider2D[] hitEnemies = Physics2D.OverlapCircleAll(attackPosition, range, enemyLayer);
 
         bool hitSuccess = false;
 
@@ -136,11 +259,11 @@ public class PlayerAttack : MonoBehaviour
 
         foreach (Collider2D enemy in hitEnemies)
         {
-            EnemyHealth enemyHealth = enemy.GetComponent<EnemyHealth>();
+            EnemyHealth enemyHealth = enemy.GetComponentInParent<EnemyHealth>();
 
             if(enemyHealth != null && damagedEnemies.Add(enemyHealth))
             {
-                Vector2 knockbackDirection = (Vector2)enemy.transform.position - (Vector2)transform.position;
+                Vector2 knockbackDirection = (Vector2)enemyHealth.transform.position - (Vector2)transform.position;
 
                 float distance = Vector2.Distance(transform.position, enemyHealth.transform.position);
 
@@ -153,9 +276,9 @@ public class PlayerAttack : MonoBehaviour
 
                 SpawnHitParticle(enemyHealth.transform.position);
 
-                enemyHealth.TakeDamage(attackDamage);
+                enemyHealth.TakeDamage(damage);
 
-                enemyHealth.ApplyKnockback(knockbackDirection, knockbackForce);
+                enemyHealth.ApplyKnockback(knockbackDirection, force);
 
                 hitSuccess = true;
             }
@@ -165,14 +288,37 @@ public class PlayerAttack : MonoBehaviour
         {
             PlaySound(selectedHitSound, hitVolume);
 
+            float duration = hitstopDuration;
+            float cameraDuration = shakeDuration;
+            float strength = shakeStrength;
+
+            if(currentAttackLevel == 1)
+            {
+                duration = firstChargeHitstop;
+                cameraDuration = firstChargeShakeDuration;
+                strength = firstChargeShakeStrength;
+            }
+            else if(currentAttackLevel == 2)
+            {
+                duration = secondChargeHitstop;
+                cameraDuration = secondChargeShakeDuration;
+                strength = secondChargeShakeStrength;
+            }
+
             if(hitstop != null)
             {
-                hitstop.PlayHitstop(hitstopDuration);
+                hitstop.PlayHitstop(duration);
             }
 
             if(cameraShake != null)
             {
-                cameraShake.Shake(shakeDuration, shakeStrength);
+                cameraShake.Shake(cameraDuration, strength);
+            }
+
+            // 일반 공격에서만 에너지 획득 적용
+            if(currentAttackLevel == 0 && playerEnergy != null)
+            {
+                playerEnergy.AddEnergy(5);
             }
         }
     }
@@ -199,5 +345,153 @@ public class PlayerAttack : MonoBehaviour
             return;
 
         audioSource.PlayOneShot(clip, volume);
+    }
+
+    private void HandleChargeInput()
+    {
+        //패링 중이거나 Space를 누르면 충전 취소
+        if((playerParry != null && playerParry.IsParrying) || (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame))
+        {
+            isCharging = false;
+            chargeTime = 0f;
+            return;
+        }
+
+        //마우스 버튼을 누르면 충전 시작
+        if(Mouse.current.leftButton.wasPressedThisFrame)
+        {
+            if(Time.time < nextAttackTime)
+                return;
+
+            if(IsAttacking)
+                return;
+
+            isCharging = true;
+            chargeTime = 0f;
+        }
+
+        if(!isCharging)
+            return;
+
+        //마우스 버튼 유지 중 충전 시간 누적
+        if(Mouse.current.leftButton.isPressed)
+        {
+            chargeTime += Time.deltaTime;
+        }
+
+        //마우스 버튼 해제 시 공격 단계 결정
+        if(Mouse.current.leftButton.wasReleasedThisFrame)
+        {
+            int chargeLevel = GetChargeLevel();
+
+            isCharging = false;
+            chargeTime = 0f;
+
+            TryAttack(chargeLevel);
+        }
+    }
+
+    private int GetChargeLevel()
+    {
+        if(playerEnergy == null)
+            return 0;
+
+        int energy = playerEnergy.CurrentEnergy;
+
+        if(chargeTime >= secondChargeTime && energy >= secondChargeCost)
+        {
+            return 2;
+        }
+
+        if(chargeTime >= firstChargeTime && energy >= firstChargeCost)
+        {
+            return 1;
+        }
+
+        return 0;
+    }
+
+    private void UpdateChargeEffect()
+    {
+        if(chargeAura == null)
+            return;
+
+        //짧은 클릭이나 충전 종료 시 파티클 제거
+        if(!isCharging || chargeTime < 0.15f)
+        {
+            if(chargeAura.isPlaying)
+            {
+                chargeAura.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            }
+
+            return;
+        }
+
+        int chargeLevel = GetChargeLevel();
+
+        var main = chargeAura.main;
+
+        if(chargeLevel == 2)
+        {
+            main.startColor = new Color(1f, 0.8f, 0.2f);
+            main.startSize = 0.18f;
+        }
+        else if(chargeLevel == 1)
+        {
+            main.startColor = new Color(0.2f, 0.8f, 1f);
+            main.startSize = 0.14f;
+        }
+        else
+        {
+            main.startColor = Color.white;
+            main.startSize = 0.08f;
+        }
+
+        if(!chargeAura.isPlaying)
+        {
+            chargeAura.Play();
+        }
+    }
+
+    private void SpawnChargeWave()
+    {
+        if(chargeWavePrefab == null || currentAttackLevel == 0)
+            return;
+
+        ParticleSystem wave = Instantiate(chargeWavePrefab, transform.position, Quaternion.identity);
+
+        var main = wave.main;
+
+        //공격 반경에 맞춰 충격파 크기 설정
+        if(currentAttackLevel == 1)
+        {
+            main.startSize = attackRange * 4f;
+            main.startColor = new Color(0.2f, 0.8f, 1f);
+        }
+        else
+        {
+            main.startSize = attackRange * 6f;
+            main.startColor = new Color(1f, 0.8f, 0.2f);
+        }
+
+        //시간이 지날수록 크기 증가
+        var size = wave.sizeOverLifetime;
+
+        size.enabled = true;
+        size.separateAxes = false;
+
+        size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.1f, 1f, 1f));
+
+        //시간이 지날수록 투명해짐
+        var color = wave.colorOverLifetime;
+        color.enabled = true;
+
+        Gradient gradient = new Gradient();
+
+        gradient.SetKeys(new GradientColorKey[] {new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f)}, new GradientAlphaKey[] {new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f)});
+
+        color.color = new ParticleSystem.MinMaxGradient(gradient);
+
+        wave.Play();
     }
 }

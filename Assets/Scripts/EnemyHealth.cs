@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using UnityEngine;
 
@@ -14,6 +15,11 @@ public class EnemyHealth : MonoBehaviour
     [Header("Sound Effect")]
     [SerializeField] private AudioClip hitSound;
 
+    [SerializeField] private float knockbackDuration = 0.2f;
+
+    private float knockbackUntil;
+
+    public bool IsKnockedBack => Time.time < knockbackUntil;
     public AudioClip HitSound => hitSound;
 
     private int currentHealth;
@@ -61,8 +67,9 @@ public class EnemyHealth : MonoBehaviour
         if(isDead || rb == null)
             return;
 
-        rb.linearVelocity = Vector2.zero;
+        knockbackUntil = Time.time + knockbackDuration;
 
+        rb.linearVelocity = Vector2.zero;
         rb.AddForce(direction.normalized * force, ForceMode2D.Impulse);
     }
 

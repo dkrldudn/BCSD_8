@@ -12,10 +12,13 @@ public class PlayerMovement : MonoBehaviour
     private Vector2 moveInput;
     private Vector2 lastDirection = Vector2.down;
 
+    private PlayerParry playerParry;
+
     private void Awake() 
     {
         rb = GetComponent<Rigidbody2D>();
         animator = GetComponent<Animator>();
+        playerParry = GetComponent<PlayerParry>();
     }
 
     private void Update()
@@ -46,6 +49,12 @@ public class PlayerMovement : MonoBehaviour
 
     private void FixedUpdate()
     {
+        if(playerParry != null && playerParry.IsParrying)
+        {
+            rb.linearVelocity = Vector2.zero;
+            return;
+        }
+        
         rb.linearVelocity = moveInput * moveSpeed;
     }
 
