@@ -208,6 +208,9 @@ public class PlayerAttack : MonoBehaviour
 
     public void OnAttackHit()
     {
+        if(!isActiveAndEnabled)
+            return;
+
         if(hasHit)
             return;
 
@@ -261,7 +264,7 @@ public class PlayerAttack : MonoBehaviour
         {
             EnemyHealth enemyHealth = enemy.GetComponentInParent<EnemyHealth>();
 
-            if(enemyHealth != null && damagedEnemies.Add(enemyHealth))
+            if(enemyHealth != null && !enemyHealth.IsDead && damagedEnemies.Add(enemyHealth))
             {
                 Vector2 knockbackDirection = (Vector2)enemyHealth.transform.position - (Vector2)transform.position;
 
@@ -493,5 +496,16 @@ public class PlayerAttack : MonoBehaviour
         color.color = new ParticleSystem.MinMaxGradient(gradient);
 
         wave.Play();
+    }
+
+    private void Oisable()
+    {
+        isCharging = false;
+        chargeTime = 0f;
+
+        if(chargeAura != null)
+        {
+            chargeAura.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        }
     }
 }

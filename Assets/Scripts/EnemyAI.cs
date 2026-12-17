@@ -34,6 +34,12 @@ public class EnemyAI : MonoBehaviour
     private float stateEndTime;
     private bool hasHit;
 
+
+    public void SetTarget(Transform target)
+    {
+        player = target;
+    }
+
     private void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
@@ -44,6 +50,14 @@ public class EnemyAI : MonoBehaviour
 
     private void FixedUpdate()
     {
+        if(GameManager.Instance != null && GameManager.Instance.IsGameFinished)
+        {
+            CancelAttack();
+            StopMoving();
+            SetAttackWarning(false);
+            return;
+        }
+
         if(player == null)
         {
             StopMoving();
@@ -144,6 +158,12 @@ public class EnemyAI : MonoBehaviour
     //Animation Event에서 호출
     public void OnAttackHit()
     {
+        if(GameManager.Instance != null && GameManager.Instance.IsGameFinished)
+            return;
+        
+        if(!isActiveAndEnabled)
+            return;
+
         if(currentState != EnemyState.Attack || hasHit)
             return;
 
@@ -251,5 +271,16 @@ public class EnemyAI : MonoBehaviour
         animator.Play("Idle", 0, 0f);
 
         SetAttackWarning(false);
+    }
+
+    public void StopForDeath()
+    {
+        StopMoving();
+
+        SetAttackWarning(false);
+
+        animator.ResetTrigger("Attack");
+
+        enabled = false;
     }
 }
