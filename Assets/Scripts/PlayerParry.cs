@@ -35,6 +35,8 @@ public class PlayerParry : MonoBehaviour
 
     public bool IsParrying => Time.time < parryEndTime;
 
+    public float CooldownRemaining => Mathf.Max(0f, nextParryTime - Time.time);
+
     private void Awake()
     {
         playerHealth = GetComponent<PlayerHealth>();
@@ -53,6 +55,9 @@ public class PlayerParry : MonoBehaviour
 
     private void Update()
     {
+        if(GameManager.Instance != null && GameManager.Instance.IsPaused)
+            return;
+
         if(playerHealth != null && playerHealth.IsDead)
         {
             animator.SetBool("IsParrying", false);
@@ -125,7 +130,21 @@ public class PlayerParry : MonoBehaviour
 
         if(playerEnergy != null)
         {
+            int previousEnergy = playerEnergy.CurrentEnergy;
+
             playerEnergy.AddEnergy(25);
+
+            int gainedEnergy = playerEnergy.CurrentEnergy - previousEnergy;
+
+            if (gainedEnergy > 0 && CombatTextSpawner.Instance != null)
+            {
+                CombatTextSpawner.Instance.Show("ENERGY +" + gainedEnergy, transform.position + Vector3.up * 0.7f, new Color(0.4f, 1f, 1f));
+            }
+        }
+
+        if(CombatTextSpawner.Instance != null)
+        {
+            CombatTextSpawner.Instance.Show("PARRY!", transform.position + Vector3.up * 1.2f, new Color(0.2f, 0.8f, 1f));
         }
 
         //플레이어와 몬스터 사이에 파티클 생성

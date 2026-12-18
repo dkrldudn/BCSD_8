@@ -50,6 +50,17 @@ public class PlayerAttack : MonoBehaviour
     [SerializeField] private float firstChargeShakeStrength = 0.035f;
     [SerializeField] private float secondChargeShakeStrength = 0.055f;
 
+    [Header("Charge Sound Effects")]
+    [SerializeField] private AudioClip chargeSound;
+
+    [SerializeField] private AudioClip firstChargeAttackSound;
+    [SerializeField] private AudioClip secondChargeAttackSound;
+
+    [SerializeField] private float chargeReadyVolume = 0.35f;
+    [SerializeField] private float chargeAttackVolume = 0.6f;
+
+    private bool hasPlayedChargeSound;
+
     private int currentAttackLevel = 0;
 
     private bool isCharging;
@@ -117,12 +128,23 @@ public class PlayerAttack : MonoBehaviour
 
     private void Update()
     {
+        if(GameManager.Instance != null && GameManager.Instance.IsPaused)
+        {
+            isCharging = false;
+            chargeTime = 0f;
+
+            UpdateChargeEffect();
+
+            return;
+        }
+
         if(Mouse.current == null || mainCamera == null)
             return;
 
         UpdateAttackDirection();
 
         HandleChargeInput();
+        UpdateChargeSound();
 
         UpdateChargeEffect();
 
@@ -140,6 +162,27 @@ public class PlayerAttack : MonoBehaviour
         if(direction.sqrMagnitude > 0.0001f)
         {
             attackDirection = direction.normalized;
+        }
+    }
+
+    private void UpdateChargeSound()
+    {
+        if(!isCharging)
+        {
+            hasPlayedChargeSound = false;
+            return;
+        }
+
+        // 에너지가 부족하면 충전을 재생하지 않음
+        if(playerEnergy == null || playerEnergy.CurrentEnergy < firstChargeCost)
+            return;
+
+        // 0.3초 이상 충전했을 때 한 번만 재생
+        if(chargeTime >= 0.3f && !hasPlayedChargeSound)
+        {
+            PlaySound(chargeSound, chargeReadyVolume);
+
+            hasPlayedChargeSound = true;
         }
     }
     
@@ -203,7 +246,18 @@ public class PlayerAttack : MonoBehaviour
             animator.SetTrigger("ChargeAttack");
         }
 
-        PlaySound(swingSound, swingVolume);
+        if(chargeLevel == 2)
+        {
+            PlaySound(secondChargeAttackSound, chargeAttackVolume);
+        }
+        else if(chargeLevel == 1)
+        {
+            PlaySound(firstChargeAttackSound, chargeAttackVolume);
+        }
+        else
+        {
+            PlaySound(swingSound, swingVolume);
+        }
     }
 
     public void OnAttackHit()
@@ -220,6 +274,11 @@ public class PlayerAttack : MonoBehaviour
         if(currentAttackLevel > 0)
         {
             SpawnChargeWave();
+        }
+
+        if(currentAttackLevel == 2 && CombatTextSpawner.Instance != null)
+        {
+            CombatTextSpawner.Instance.Show("FULL CHARGE!", transform.position + Vector3.up * 1.2f, new Color(1f, 0.8f, 0.2f));
         }
 
         DetectEnemies(lockedAttackDirection);
@@ -278,6 +337,22 @@ public class PlayerAttack : MonoBehaviour
                 }
 
                 SpawnHitParticle(enemyHealth.transform.position);
+
+                Color damageColor = Color.white;
+
+                if(currentAttackLevel == 1)
+                {
+                    damageColor = new Color(0.2f, 0.8f, 1f);
+                }
+                else if (currentAttackLevel == 2)
+                {
+                    damageColor = new Color(1f, 0.8f, 0.2f);
+                }
+
+                if(CombatTextSpawner.Instance != null)
+                {
+                    CombatTextSpawner.Instance.Show(damage.ToString(), enemyHealth.transform.position + Vector3.up * 0.7f, damageColor);
+                }
 
                 enemyHealth.TakeDamage(damage);
 
@@ -371,6 +446,7 @@ public class PlayerAttack : MonoBehaviour
 
             isCharging = true;
             chargeTime = 0f;
+            hasPlayedChargeSound = false;
         }
 
         if(!isCharging)
@@ -498,7 +574,7 @@ public class PlayerAttack : MonoBehaviour
         wave.Play();
     }
 
-    private void Oisable()
+    private void OnDisable()
     {
         isCharging = false;
         chargeTime = 0f;

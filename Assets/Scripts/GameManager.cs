@@ -3,6 +3,7 @@ using TMPro;
 using Unity.VisualScripting;
 using System.Collections;
 using UnityEngine.SceneManagement;
+using UnityEngine.InputSystem;
 
 public class GameManager : MonoBehaviour
 {
@@ -22,6 +23,11 @@ public class GameManager : MonoBehaviour
     [SerializeField] private TMP_Text resultTitle;
     [SerializeField] private TMP_Text resultScoreText;
     [SerializeField] private TMP_Text resultTimeText;
+
+    [Header("Pause Settings")]
+    [SerializeField] private GameObject pausePanel;
+
+    public bool IsPaused { get; private set; }
 
     public bool IsVictory { get; private set; }
 
@@ -57,6 +63,20 @@ public class GameManager : MonoBehaviour
     private void Update()
     {
         if(IsGameFinished)
+            return;
+
+        //ESC 일시정지 및 재개
+        if(Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+        {
+            if(IsPaused)
+                ResumeGame();
+            else
+                PauseGame();
+
+            return;
+        }
+
+        if(IsPaused)
             return;
 
         remainingTime = Mathf.Max(0f, remainingTime - Time.deltaTime);
@@ -180,5 +200,33 @@ public class GameManager : MonoBehaviour
         Time.timeScale = 1f;
 
         SceneManager.LoadScene("MainMenu");
+    }
+
+    public void PauseGame()
+    {
+        if(IsGameFinished || IsPaused)
+            return;
+
+        //히스스톱 진행 중에는 일시정지 방지
+        if(Time.timeScale != 1f)
+            return;
+
+        IsPaused = true;
+
+        pausePanel.SetActive(true);
+
+        Time.timeScale = 0f;
+    }
+
+    public void ResumeGame()
+    {
+        if(!IsPaused || IsGameFinished)
+            return;
+
+        IsPaused = false;
+
+        pausePanel.SetActive(false);
+
+        Time.timeScale = 1f;
     }
 }

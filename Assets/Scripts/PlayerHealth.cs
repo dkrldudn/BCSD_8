@@ -56,6 +56,12 @@ public class PlayerHealth : MonoBehaviour
 
         currentHealth = Mathf.Max(0, currentHealth - damage);
 
+        //피격 피해량 텍스트 생성
+        if(CombatTextSpawner.Instance != null)
+        {
+            CombatTextSpawner.Instance.Show("-" + damage, transform.position + Vector3.up * 0.7f, new Color(1f, 0.25f, 0.25f));
+        }
+
         UpdateHealthUI();
 
         Debug.Log("플레이어 피격: " + currentHealth);
