@@ -12,7 +12,7 @@ public class EnemySpawner : MonoBehaviour
     [SerializeField] private Transform[] spawnPoints;
 
     [SerializeField] private float spawnInterval = 3f;
-    [SerializeField] private int maxEnemies = 15;
+    [SerializeField] private int maxEnemies = 25;
 
     [SerializeField] private float minPlayerDistance = 2f;
 
@@ -27,8 +27,8 @@ public class EnemySpawner : MonoBehaviour
     [SerializeField] private float spawnIntervalDecrease = 0.4f;
     [SerializeField] private float minSpawnInterval = 1.4f;
 
-    [SerializeField] private int startingMaxEnemies = 7;
-    [SerializeField] private int enemiesIncrease = 2;
+    [SerializeField] private int startingMaxEnemies = 9;
+    [SerializeField] private int enemiesIncrease = 4;
 
     [SerializeField] private float skeletonChanceIncrease = 0.1f;
 
@@ -67,7 +67,7 @@ public class EnemySpawner : MonoBehaviour
         //난이도에 따른 최대 몬스터 수
         int currentMaxEnemies = Mathf.Min(maxEnemies, startingMaxEnemies + level * enemiesIncrease);
 
-        if(spawnedEnemies.Count >= maxEnemies)
+        if(spawnedEnemies.Count >= currentMaxEnemies)
             return;
  
         SpawnEnemy();
