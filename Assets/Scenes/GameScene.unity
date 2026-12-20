@@ -8621,7 +8621,7 @@ MonoBehaviour:
   - {fileID: 348457307}
   - {fileID: 858903955}
   spawnInterval: 3
-  maxEnemies: 15
+  maxEnemies: 25
   minPlayerDistance: 2
   skeletonChance: 0.1
   enemyLayer:
@@ -8631,8 +8631,8 @@ MonoBehaviour:
   difficultyStepTime: 60
   spawnIntervalDecrease: 0.4
   minSpawnInterval: 1.4
-  startingMaxEnemies: 7
-  enemiesIncrease: 2
+  startingMaxEnemies: 9
+  enemiesIncrease: 4
   skeletonChanceIncrease: 0.1
 --- !u!4 &1033679582
 Transform:
